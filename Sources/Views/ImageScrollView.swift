@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import UniformTypeIdentifiers
 import QuartzCore
 
 // MARK: - Scroll-to-zoom
@@ -207,6 +209,10 @@ final class ImageScrollView: NSScrollView {
     private var lastDragPoint: NSPoint?
     private var lastReportedMagnification: CGFloat = -1
     private let scrollTracker = ScrollZoomTracker()
+    /// Live Text / Copy Subject / Look Up (nil where VisionKit isn't supported).
+    private let analysis: ImageAnalysisController? = ImageAnalysisController.isSupported ? ImageAnalysisController() : nil
+    private var settingsSubscription: AnyCancellable?
+    private var pasteboardTask: Task<Void, Never>?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -232,6 +238,14 @@ final class ImageScrollView: NSScrollView {
         documentContainer.addSubview(animatedView)
         layerView.isHidden = true
         animatedView.isHidden = true
+        if let analysis {
+            documentContainer.addSubview(analysis.overlay)
+            analysis.overlay.isHidden = true
+            analysis.extraMenuItems = { [weak self] in self?.fileMenuItems() ?? [] }
+            settingsSubscription = AppSettings.shared.$imageAnalysis.sink { [weak self] _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.updateAnalysis() } }
+            }
+        }
 
         clip.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(clipBoundsChanged),
@@ -286,7 +300,16 @@ final class ImageScrollView: NSScrollView {
             animatedView.isHidden = true
         }
         if !sameGeometry { layoutDocument() }
+        updateAnalysis()
         return !sameGeometry
+    }
+
+    /// Runs VisionKit on the still image shown (not on animations), when enabled in Settings.
+    private func updateAnalysis() {
+        guard let analysis else { return }
+        let image = AppSettings.shared.imageAnalysis ? content?.cgImage : nil
+        analysis.overlay.isHidden = image == nil
+        analysis.analyze(image)
     }
 
     func setQuarterTurns(_ turns: Int) {
@@ -303,11 +326,114 @@ final class ImageScrollView: NSScrollView {
         documentContainer.frame = NSRect(origin: .zero, size: rotated)
         let imageFrame = NSRect(x: (rotated.width - size.width) / 2, y: (rotated.height - size.height) / 2,
                                 width: size.width, height: size.height)
-        for view in [layerView, animatedView] as [NSView] {
+        var views: [NSView] = [layerView, animatedView]
+        if let overlay = analysis?.overlay { views.append(overlay) }
+        for view in views {
             view.frameCenterRotation = 0
             view.frame = imageFrame
             // AppKit rotation is counter-clockwise for positive angles.
             view.frameCenterRotation = -90 * CGFloat(quarterTurns)
+        }
+    }
+
+    // MARK: Context menu (Preview-style)
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let content else { return nil }
+        let menu = NSMenu(title: "Image")
+        let copy = NSMenuItem(title: "Copy Image", action: #selector(copyImage(_:)), keyEquivalent: "")
+        copy.target = self
+        menu.addItem(copy)
+        if let analysis, AppSettings.shared.imageAnalysis, content.cgImage != nil {
+            let subject = NSMenuItem(title: "Copy Subject", action: #selector(copySubject(_:)), keyEquivalent: "")
+            subject.target = self
+            subject.isEnabled = analysis.hasSubject
+            menu.addItem(subject)
+            let save = NSMenuItem(title: "Save Subject as PNG…", action: #selector(saveSubject(_:)), keyEquivalent: "")
+            save.target = self
+            save.isEnabled = analysis.hasSubject
+            menu.addItem(save)
+        }
+        let extra = fileMenuItems()
+        if !extra.isEmpty {
+            menu.addItem(.separator())
+            extra.forEach { menu.addItem($0) }
+        }
+        menu.autoenablesItems = false
+        // The viewer actions have nil targets; resolve and validate them through the responder chain now.
+        for item in menu.items where item.action != nil && item.target == nil {
+            if let target = NSApp.target(forAction: item.action!, to: nil, from: self) as? NSObject {
+                item.target = target
+                if let validator = target as? NSMenuItemValidation { item.isEnabled = validator.validateMenuItem(item) }
+            } else {
+                item.isEnabled = false
+            }
+        }
+        return menu
+    }
+
+    /// Viewer actions (handled by the window controller) shared by both context menus.
+    private func fileMenuItems() -> [NSMenuItem] {
+        let editorName = AppSettings.shared.primaryEditor?.name
+        let specs: [(String, Selector)] = [
+            ("Print…", #selector(ViewerWindowController.pixlokPrint(_:))),
+            ("Edit Image…", #selector(ViewerWindowController.pixlokEditImage(_:))),
+            (editorName.map { "Edit in \($0)" } ?? "Edit in…", #selector(ViewerWindowController.pixlokOpenInPrimaryEditor(_:))),
+            ("Show in Finder", #selector(ViewerWindowController.pixlokShowInFinder(_:))),
+            ("Move to Trash", #selector(ViewerWindowController.pixlokMoveToTrash(_:))),
+        ]
+        return specs.map { NSMenuItem(title: $0.0, action: $0.1, keyEquivalent: "") }
+    }
+
+    /// Copies the full-resolution picture (the display copy may be downsampled).
+    @objc private func copyImage(_ sender: Any?) {
+        guard let content else { return }
+        pasteboardTask?.cancel()
+        pasteboardTask = Task { @MainActor in
+            var image: NSImage?
+            if let animated = content.animatedImage {
+                image = animated
+            } else if content.isFullResolution, let cg = content.cgImage {
+                image = NSImage(cgImage: cg, size: content.pixelSize)
+            } else if case .success(let full) = await ImageCache.shared.load(content.url, full: true), let cg = full.cgImage {
+                image = NSImage(cgImage: cg, size: full.pixelSize)
+            } else if let cg = content.cgImage {
+                image = NSImage(cgImage: cg, size: content.pixelSize)
+            }
+            guard !Task.isCancelled, let image else { return }
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.writeObjects([image])
+        }
+    }
+
+    @objc private func copySubject(_ sender: Any?) {
+        guard let analysis else { return }
+        pasteboardTask?.cancel()
+        pasteboardTask = Task { @MainActor in
+            guard let image = await analysis.subjectImage() else { NSSound.beep(); return }
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.writeObjects([image])
+        }
+    }
+
+    @objc private func saveSubject(_ sender: Any?) {
+        guard let analysis, let content, let window else { return }
+        Task { @MainActor in
+            guard let image = await analysis.subjectImage(),
+                  let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]) else { NSSound.beep(); return }
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.png]
+            panel.nameFieldStringValue = content.url.deletingPathExtension().lastPathComponent + " subject.png"
+            panel.directoryURL = content.url.deletingLastPathComponent()
+            panel.beginSheetModal(for: window) { response in
+                guard response == .OK, let url = panel.url else { return }
+                do { try png.write(to: url) } catch {
+                    NSAlert(error: error).beginSheetModal(for: window, completionHandler: nil)
+                }
+            }
         }
     }
 

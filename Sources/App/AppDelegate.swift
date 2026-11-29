@@ -437,7 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = """
         ⌘O   Open file or folder      ⌘⇧O   Open folder
         ⌘N   New window      ⌘T   New tab
-        ⌘F   Search a PDF (⌘G next)      ⌘P   Print a PDF
+        ⌘P   Print      ⌘⇧P   Page Setup      ⌘F   Search a PDF (⌘G next)
         ← →   Previous / next file
         Home / End   First / last file
         Space   Next image (play/pause for videos)

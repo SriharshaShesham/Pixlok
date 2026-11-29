@@ -27,6 +27,9 @@ import SwiftUI
 ///   Pixlok --selftest-pdf-edit <empty scratch folder>
 ///       PDF edit mode end to end: annotations, signature, forms, pages, undo, metadata, password,
 ///       save with original/ backup, re-save, flattened copy.
+///   Pixlok --selftest-print <empty scratch folder>
+///       Lays pictures and PDF pages out to PDF files (no printer) and checks page counts, rotation,
+///       actual-size scaling and PDF page rotation by sampling the output.
 ///   Pixlok --selftest-update [--offline]
 ///       Version comparison, release-JSON parsing and notes tidying; without --offline also fetches
 ///       the latest GitHub release and prints it.
@@ -76,6 +79,9 @@ enum SelfTest {
             dispatchMain()
         case "--selftest-math":
             exit(OriginalsSelfTest.runMath())
+        case "--selftest-print":
+            guard args.count >= 3 else { fail("usage: --selftest-print <empty scratch folder>") }
+            exit(PrintSelfTest.run(root: args[2]))
         case "--selftest-revert":
             guard args.count >= 3 else { fail("usage: --selftest-revert <file>") }
             exit(SaveSelfTest.runRevert(path: args[2]))

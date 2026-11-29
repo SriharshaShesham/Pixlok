@@ -58,6 +58,7 @@ final class AppSettings: ObservableObject {
         static let wrapAround = "wrapAround"
         static let didSeedEditors = "didSeedEditors"
         static let scrollWheelZooms = "scrollWheelZooms"
+        static let imageAnalysis = "imageAnalysis"
         static let otherFolderPlacement = "otherFolderPlacement"
         static let checkForUpdates = "checkForUpdates"
         static let lastUpdateCheck = "lastUpdateCheck"
@@ -84,6 +85,9 @@ final class AppSettings: ObservableObject {
     /// Plain scroll wheel / two-finger scroll zooms images (true) or pans them (false).
     /// ⌘/⌥-scroll zooms in both modes.
     @Published var scrollWheelZooms: Bool { didSet { defaults.set(scrollWheelZooms, forKey: Key.scrollWheelZooms) } }
+
+    /// Live Text, Copy Subject and Look Up on pictures (VisionKit). Default: on where supported.
+    @Published var imageAnalysis: Bool { didSet { defaults.set(imageAnalysis, forKey: Key.imageAnalysis) } }
 
     /// Default: new window. Folders already open in a window always go back to that window.
     @Published var otherFolderPlacement: OtherFolderPlacement {
@@ -137,6 +141,7 @@ final class AppSettings: ObservableObject {
         slideshowInterval = interval > 0 ? interval : 3
         wrapAround = defaults.object(forKey: Key.wrapAround) as? Bool ?? true
         scrollWheelZooms = defaults.object(forKey: Key.scrollWheelZooms) as? Bool ?? true
+        imageAnalysis = defaults.object(forKey: Key.imageAnalysis) as? Bool ?? true
         checkForUpdates = defaults.object(forKey: Key.checkForUpdates) as? Bool ?? true
         lastUpdateCheck = defaults.object(forKey: Key.lastUpdateCheck) as? Date
         otherFolderPlacement = OtherFolderPlacement(

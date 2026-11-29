@@ -10,13 +10,16 @@ import WebKit
 struct SVGView: View {
     let url: URL
     @ObservedObject var state: ViewerState
+    /// Registers the view as the window's print snapshot source (fallback when NSImage can't render the SVG).
+    var editHost: EditHost? = nil
     @StateObject private var model = SVGModel()
 
     var body: some View {
         ZStack {
             Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x16 / 255)
             if let doc = model.document, model.url == url {
-                SVGWebRepresentable(document: doc, state: state, onRenderFailed: { model.markFailed(doc) })
+                SVGWebRepresentable(document: doc, state: state, onRenderFailed: { model.markFailed(doc) },
+                                    onWebView: { model.webView = $0 })
             }
             switch model.url == url ? model.phase : .loading {
             case .loading:
@@ -27,7 +30,11 @@ struct SVGView: View {
                 EmptyView()
             }
         }
-        .task(id: url) { await model.load(url) }
+        .task(id: url) {
+            editHost?.liveSnapshot = model
+            await model.load(url)
+        }
+        .onDisappear { if editHost?.liveSnapshot === model { editHost?.liveSnapshot = nil } }
     }
 }
 
@@ -44,7 +51,7 @@ final class SVGDocument {
 }
 
 @MainActor
-final class SVGModel: ObservableObject {
+final class SVGModel: ObservableObject, PrintSnapshotSource {
     enum Phase: Equatable {
         case idle, loading, loaded
         case failed(String)
@@ -53,6 +60,19 @@ final class SVGModel: ObservableObject {
     @Published private(set) var document: SVGDocument?
     @Published private(set) var phase: Phase = .idle
     private(set) var url: URL?
+    /// The live web view, for print snapshots.
+    weak var webView: SVGWebView?
+
+    /// A bitmap of the SVG as shown (zoom and rotation included).
+    func snapshotForPrint() async -> CGImage? {
+        guard let webView, phase == .loaded else { return nil }
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = true
+        let image: NSImage? = await withCheckedContinuation { cont in
+            webView.takeSnapshot(with: config) { image, _ in cont.resume(returning: image) }
+        }
+        return image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
 
     nonisolated static let maxBytes = 64 * 1024 * 1024
 
@@ -279,6 +299,7 @@ struct SVGWebRepresentable: NSViewRepresentable {
     let document: SVGDocument
     @ObservedObject var state: ViewerState
     let onRenderFailed: () -> Void
+    var onWebView: ((SVGWebView) -> Void)? = nil
 
     /// Weak proxy so WKUserContentController does not retain the coordinator.
     final class MessageProxy: NSObject, WKScriptMessageHandler {
@@ -434,6 +455,7 @@ struct SVGWebRepresentable: NSViewRepresentable {
             MainActor.assumeIsolated { coordinator?.scrollZoom(by: factor, anchor: anchor) }
         }
         coordinator.webView = webView
+        onWebView?(webView)
         return webView
     }
 

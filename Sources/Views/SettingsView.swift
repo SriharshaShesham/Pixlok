@@ -86,6 +86,15 @@ struct SettingsBrowsingSection: View {
                     .foregroundStyle(.white)
                     .help("When off, scrolling pans a zoomed image; hold ⌘ or ⌥ while scrolling to zoom.")
             }
+
+            if ImageAnalysisController.isSupported {
+                SettingsRow(label: "") {
+                    Toggle("Live Text, Copy Subject and Look Up on pictures", isOn: $settings.imageAnalysis)
+                        .toggleStyle(.checkbox)
+                        .foregroundStyle(.white)
+                        .help("Select text in pictures, right-click to copy the subject without its background, and look things up, like in Preview.")
+                }
+            }
         }
     }
 

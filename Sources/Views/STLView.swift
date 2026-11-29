@@ -1,5 +1,6 @@
 import SwiftUI
 import SceneKit
+import Metal
 
 /// Orbitable 3D view of an STL file: SceneKit viewport + model/info side panel.
 struct STLView: View {
@@ -7,6 +8,8 @@ struct STLView: View {
     static let sidePanelWidth: CGFloat = 260
 
     let url: URL
+    /// Registers the 3D view as the window's print snapshot source.
+    var editHost: EditHost? = nil
     @StateObject private var model = STLViewModel()
 
     var body: some View {
@@ -14,7 +17,11 @@ struct STLView: View {
             viewport
             STLSidePanel(model: model)
         }
-        .task(id: url) { await model.load(url) }
+        .task(id: url) {
+            editHost?.liveSnapshot = model
+            await model.load(url)
+        }
+        .onDisappear { if editHost?.liveSnapshot === model { editHost?.liveSnapshot = nil } }
     }
 
     private var viewport: some View {
@@ -71,7 +78,7 @@ enum STLPalette {
 // MARK: - View model
 
 @MainActor
-final class STLViewModel: ObservableObject {
+final class STLViewModel: ObservableObject, PrintSnapshotSource {
     enum Phase: Equatable { case loading, loaded, failed(String) }
     enum RenderMode { case shaded, wireframe }
 
@@ -121,6 +128,29 @@ final class STLViewModel: ObservableObject {
             if case STLError.cancelled = error { return }
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    /// Renders the model from the current camera on white, at up to 3× the view's size, for printing.
+    func snapshotForPrint() async -> CGImage? {
+        guard phase == .loaded, let scene = sceneView.scene, let camera = sceneView.pointOfView else { return nil }
+        let bounds = sceneView.bounds.size
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        let factor = min(3, 4096 / max(bounds.width, bounds.height))
+        let size = CGSize(width: (bounds.width * factor).rounded(), height: (bounds.height * factor).rounded())
+        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = scene
+        renderer.pointOfView = camera
+        renderer.autoenablesDefaultLighting = sceneView.autoenablesDefaultLighting
+        let oldBackground = scene.background.contents
+        let gridWasHidden = loaded?.gridNode.isHidden ?? true
+        scene.background.contents = NSColor.white
+        loaded?.gridNode.isHidden = true   // the grid is designed for the dark viewport
+        defer {
+            scene.background.contents = oldBackground
+            loaded?.gridNode.isHidden = gridWasHidden
+        }
+        let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
     private func install(_ scene: STLLoadedScene, url: URL) {

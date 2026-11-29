@@ -375,6 +375,8 @@ final class EditHost: ObservableObject {
     @Published var pdfSession: PDFEditSession?
     /// The PDF currently shown (its live document and view), for edit mode, print and find.
     weak var livePDF: PDFModel?
+    /// The SVG / 3D / video view currently shown, for printing what's on screen.
+    weak var liveSnapshot: (any PrintSnapshotSource)?
     /// Passwords that unlocked PDFs in this window, so reloading after a save doesn't ask again.
     var pdfPasswords: [String: String] = [:]
     /// Bumped after a save/revert so media views re-decode a file whose URL didn't change.

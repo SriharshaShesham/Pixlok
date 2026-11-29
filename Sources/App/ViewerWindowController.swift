@@ -304,7 +304,7 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, NSMenu
         else if let pdf = pdfSession { pdf.rotatePages(clockwise: true) }
         else if canTransform { state.rotateRight() }
     }
-    @objc func pixlokPrint(_ sender: Any?) { editHost.livePDF?.print(in: window) }
+    @objc func pixlokPrint(_ sender: Any?) { printCurrentFile() }
     @objc func pixlokFind(_ sender: Any?) {
         guard let pdf = editHost.livePDF else { NSSound.beep(); return }
         NotificationCenter.default.post(name: .pixlokFind, object: pdf)
@@ -348,7 +348,11 @@ final class ViewerWindowController: NSWindowController, NSWindowDelegate, NSMenu
             if let session = editSession { return session.source != nil && !session.isSaving }
             if let pdf = pdfSession { return !pdf.isSaving }
             return canTransform
-        case #selector(pixlokPrint(_:)), #selector(pixlokFind(_:)):
+        case #selector(pixlokPrint(_:)):
+            return canPrintCurrent
+        case #selector(pixlokPageSetup(_:)):
+            return true
+        case #selector(pixlokFind(_:)):
             return currentCategory == .pdf && editHost.livePDF?.document?.isLocked == false
         case #selector(pixlokFindNext(_:)), #selector(pixlokFindPrevious(_:)):
             return currentCategory == .pdf && !(editHost.livePDF?.matches.isEmpty ?? true)

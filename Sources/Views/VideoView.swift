@@ -13,6 +13,9 @@ import SwiftUI
 ///   the window-level file switching keeps working.
 struct VideoView: View {
     let url: URL
+    /// Registers the player as the window's print snapshot source (prints the current frame).
+    var editHost: EditHost? = nil
+    @StateObject private var frameSource = VideoFrameSource()
 
     private enum Phase: Equatable {
         case loading
@@ -27,7 +30,7 @@ struct VideoView: View {
         VStack(spacing: 8) {
             ZStack {
                 Color.black
-                VideoPlayerSurface(asset: readyAsset)
+                VideoPlayerSurface(asset: readyAsset, onPlayer: { frameSource.player = $0 })
                 overlay
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -38,7 +41,11 @@ struct VideoView: View {
                 .padding(.bottom, 4)
         }
         .background(Color(red: 0x14 / 255.0, green: 0x14 / 255.0, blue: 0x16 / 255.0))
-        .task(id: url) { await load(url) }
+        .task(id: url) {
+            editHost?.liveSnapshot = frameSource
+            await load(url)
+        }
+        .onDisappear { if editHost?.liveSnapshot === frameSource { editHost?.liveSnapshot = nil } }
     }
 
     /// The asset handed to the player only once it is known to be playable and
@@ -111,9 +118,26 @@ struct VideoView: View {
 
 // MARK: - AppKit bridge
 
+/// Grabs the frame at the player's current time, for printing.
+@MainActor
+final class VideoFrameSource: ObservableObject, PrintSnapshotSource {
+    weak var player: AVPlayer?
+
+    func snapshotForPrint() async -> CGImage? {
+        guard let player, let item = player.currentItem else { return nil }
+        let generator = AVAssetImageGenerator(asset: item.asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let time = player.currentTime()
+        return try? await generator.image(at: time).image
+    }
+}
+
 /// Hosts a single long-lived `AVPlayerView` whose item is swapped as the asset changes.
 private struct VideoPlayerSurface: NSViewRepresentable {
     let asset: AVURLAsset?
+    var onPlayer: ((AVPlayer) -> Void)? = nil
 
     final class Coordinator {
         let player = AVPlayer()
@@ -166,6 +190,7 @@ private struct VideoPlayerSurface: NSViewRepresentable {
             coordinator.player.play()
         }
         coordinator.show(asset, in: view)
+        onPlayer?(coordinator.player)
         return view
     }
 

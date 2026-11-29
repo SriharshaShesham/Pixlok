@@ -160,9 +160,9 @@ struct ViewerView: View {
     private func mediaView(for url: URL) -> some View {
         switch FormatRegistry.format(for: url)?.category {
         case .raster: ImageCanvasView(url: url, state: state)
-        case .svg: SVGView(url: url, state: state)
-        case .model3D: STLView(url: url)
-        case .video: VideoView(url: url)
+        case .svg: SVGView(url: url, state: state, editHost: editHost)
+        case .model3D: STLView(url: url, editHost: editHost)
+        case .video: VideoView(url: url, editHost: editHost)
         case .pdf: PDFDocumentView(url: url, state: state, editHost: editHost, handler: handler)
         case nil:
             ViewerMessageView(symbol: "questionmark.square.dashed",

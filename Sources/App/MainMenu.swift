@@ -71,6 +71,7 @@ enum MainMenu {
         m.addItem(.separator())
         m.addItem(item("Move to Trash", #selector(ViewerWindowController.pixlokMoveToTrash(_:)), "\u{8}"))
         m.addItem(.separator())
+        m.addItem(item("Page Setup…", #selector(ViewerWindowController.pixlokPageSetup(_:)), "p", [.command, .shift]))
         m.addItem(item("Print…", #selector(ViewerWindowController.pixlokPrint(_:)), "p"))
         m.addItem(.separator())
         m.addItem(item("Close", #selector(NSWindow.performClose(_:)), "w"))

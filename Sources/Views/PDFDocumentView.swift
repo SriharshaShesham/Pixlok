@@ -190,14 +190,6 @@ final class PDFModel: ObservableObject {
         pdfView.layoutDocumentView()
     }
 
-    func print(in window: NSWindow?) {
-        guard let doc = document,
-              let op = doc.printOperation(for: NSPrintInfo.shared, scalingMode: .pageScaleToFit, autoRotate: true) else {
-            NSSound.beep(); return
-        }
-        op.jobTitle = url?.deletingPathExtension().lastPathComponent
-        if let window { op.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil) } else { op.run() }
-    }
 }
 
 // MARK: - Top strip

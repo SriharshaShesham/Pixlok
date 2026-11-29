@@ -47,7 +47,20 @@ WebKit, ModelIO/SceneKit, AVKit and PDFKit). It has no third-party dependencies.
 - **Video** playback (MP4, MOV, M4V) inline, with Space for play/pause.
 - **PDF** documents: scroll (or use ↑ / ↓) through all pages, zoom and rotate, with a page counter;
   password-protected PDFs can be unlocked. The Info panel shows the page count and page size. A page
-  thumbnails / table-of-contents sidebar, single or two-page layouts, search (⌘F) and printing (⌘P).
+  thumbnails / table-of-contents sidebar, single or two-page layouts and search (⌘F).
+- **Printing** (⌘P) of anything on screen: pictures (with unsaved edits and the view rotation applied),
+  SVGs, the 3D view of an STL, the current video frame and PDFs. The standard macOS print panel gives
+  you printer, presets, copies, page range, paper size, orientation, preview and the printer's own
+  panes (layout, paper handling, colour, two-sided); the Pixlok pane adds photo layouts like the
+  Windows photo printer (full page, 2 / 4 / 6 / 9 / 12 per page, contact sheet, and standard sizes
+  such as 8 × 10, 5 × 7, 4 × 6, 3.5 × 5 and wallet, or their cm equivalents, placed as many times as
+  fit on the paper), fit / fill / actual size / custom scale, rotate to fit, file-name captions,
+  margins, copies of each picture, and printing every picture in the folder or any pictures you
+  choose in one job. PDFs get fit / actual size / shrink-only scaling, rotate to fit and an
+  annotations switch. Page Setup is ⌘⇧P.
+- **Live Text, Copy Subject and Look Up** on pictures, like Preview: select and copy text in a photo,
+  right-click for Copy Image, Copy Subject (the subject without its background) and Save Subject as
+  PNG, and use the Look Up badge. Can be switched off in Settings.
 - **PDF editing** (press E): highlight, underline and strike out text; add text boxes, notes, freehand
   drawings, rectangles, ovals, lines and arrows; fill in forms; **sign** with a signature you draw, type or
   photograph (saved on your Mac for next time); rotate, reorder, duplicate, insert (from other PDFs or
@@ -157,7 +170,8 @@ anything on its own, and it sends nothing but that one request. Turn it off, or 
 | Open file / folder | ⌘O / ⌘⇧O |
 | New window / tab | ⌘N / ⌘T |
 | Search a PDF | ⌘F, then ⌘G / ⌘⇧G |
-| Print a PDF | ⌘P |
+| Print | ⌘P |
+| Page Setup | ⌘⇧P |
 | Settings | ⌘, |
 
 **While editing**
